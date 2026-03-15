@@ -30,6 +30,7 @@ export interface SendMessageRequest {
   message: string
   chat_id?: number
   title?: string
+  agent_type?: 'query' | 'design' | 'support' | 'auto'
 }
 
 export interface SendMessageResponse {

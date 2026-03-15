@@ -10,6 +10,8 @@ import chatApi, {
   MessageSuggestion,
 } from '@/services/chatApi'
 
+type AgentType = 'query' | 'design' | 'support' | 'auto'
+
 interface ChatProps {
   chatId: number | null
   onChatChange: (chatId: number) => void
@@ -23,6 +25,7 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
   const [error, setError] = useState<string | null>(null)
   const [suggestions, setSuggestions] = useState<MessageSuggestion[]>([])
   const [showSuggestions, setShowSuggestions] = useState(true)
+  const [selectedAgent, setSelectedAgent] = useState<AgentType>('auto')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -73,6 +76,7 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
         {
           message: userMessage,
           chat_id: chatId || undefined,
+          agent_type: selectedAgent,
         },
         // onMessage
         (content: string) => {
@@ -95,6 +99,7 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
             role: 'assistant',
             content: fullResponse,
             timestamp: new Date().toISOString(),
+            metadata: { agent_type: selectedAgent },
           }
 
           setMessages((prev) => [...prev, assistantMessage])
@@ -126,6 +131,22 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
 
   const renderMessage = (message: Message) => {
     const isUser = message.role === 'user'
+    const agentType = message.metadata?.agent_type as AgentType | undefined
+
+    const getAgentBadge = (type?: AgentType) => {
+      if (!type || type === 'auto') return null
+      const badges = {
+        query: { label: 'Query Agent', icon: '📊', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' },
+        design: { label: 'Design Agent', icon: '🏗️', color: 'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300' },
+        support: { label: 'Support Agent', icon: '❓', color: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' },
+      }
+      const badge = badges[type]
+      return (
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium mb-2 ${badge.color}`}>
+          {badge.icon} {badge.label}
+        </span>
+      )
+    }
 
     return (
       <div
@@ -139,6 +160,7 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
               : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-bl-md shadow-md'
           }`}
         >
+          {!isUser && agentType && getAgentBadge(agentType)}
           {isUser ? (
             <p className="whitespace-pre-wrap">{message.content}</p>
           ) : (
@@ -183,9 +205,33 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">
           AI Data Assistant
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">
           Ask questions about your data using natural language
         </p>
+
+        {/* Agent Selection */}
+        <div className="flex items-center gap-3 mb-2">
+          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            Select Agent:
+          </label>
+          <select
+            value={selectedAgent}
+            onChange={(e) => setSelectedAgent(e.target.value as AgentType)}
+            disabled={isLoading}
+            className="px-3 py-1.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-slate-900 dark:text-slate-100"
+          >
+            <option value="auto">🤖 Auto (Smart Detection)</option>
+            <option value="query">📊 Query Agent (Data Queries)</option>
+            <option value="design">🏗️ Design Agent (Platform Design)</option>
+            <option value="support">❓ Support Agent (Help & Support)</option>
+          </select>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {selectedAgent === 'auto' ? 'AI will detect the right agent automatically' :
+             selectedAgent === 'query' ? 'Ask questions about your data' :
+             selectedAgent === 'design' ? 'Design and deploy data infrastructure' :
+             'Get help and support'}
+          </span>
+        </div>
       </div>
 
       {/* Messages Container */}
@@ -202,21 +248,26 @@ export default function Chat({ chatId, onChatChange }: ChatProps) {
             {showSuggestions && suggestions.length > 0 && (
               <div className="w-full max-w-2xl">
                 <p className="text-xs uppercase tracking-wider mb-3 text-center text-slate-400 dark:text-slate-500">
-                  Suggested questions
+                  {selectedAgent === 'auto' ? 'Suggested questions (all agents)' :
+                   selectedAgent === 'query' ? 'Suggested questions (Query Agent)' :
+                   selectedAgent === 'design' ? 'Suggested questions (Design Agent)' :
+                   'Suggested questions (Support Agent)'}
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                  {suggestions.map((suggestion, index) => (
-                    <button
-                      key={index}
-                      onClick={() => handleSuggestionClick(suggestion)}
-                      className="flex items-center gap-2 p-3 text-left text-sm bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-lg transition-colors"
-                    >
-                      <span className="text-lg">{suggestion.icon}</span>
-                      <span className="text-slate-700 dark:text-slate-200">
-                        {suggestion.text}
-                      </span>
-                    </button>
-                  ))}
+                  {suggestions
+                    .filter(suggestion => selectedAgent === 'auto' || suggestion.category === selectedAgent)
+                    .map((suggestion, index) => (
+                      <button
+                        key={index}
+                        onClick={() => handleSuggestionClick(suggestion)}
+                        className="flex items-center gap-2 p-3 text-left text-sm bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-lg transition-colors"
+                      >
+                        <span className="text-lg">{suggestion.icon}</span>
+                        <span className="text-slate-700 dark:text-slate-200">
+                          {suggestion.text}
+                        </span>
+                      </button>
+                    ))}
                 </div>
               </div>
             )}
